@@ -1,1 +1,54 @@
-{"activationEvents":["onCommand:localhostAtlas.showPorts","onStartupFinished"],"categories":["Other","Debuggers"],"contributes":{"commands":[{"command":"localhostAtlas.showPorts","title":"Localhost Atlas: Show Running Ports"},{"command":"localhostAtlas.refresh","title":"Localhost Atlas: Refresh Port Count"}],"configuration":{"properties":{"localhostAtlas.command":{"default":"atlas","description":"Path to the atlas executable (install with: pip install localhost-atlas).","type":"string"}},"title":"Localhost Atlas"}},"description":"See everything running on your localhost — ports, processes, Docker and Kubernetes port-forwards — without leaving VS Code.","displayName":"Localhost Atlas","engines":{"vscode":"^1.85.0"},"keywords":["localhost","ports","docker","kubernetes","devops"],"license":"MIT","main":"./extension.js","name":"localhost-atlas","publisher":"shiv-jani","repository":{"type":"git","url":"https://github.com/Jani-shiv/localhost-atlas"},"version":"0.4.0"}
+{
+  "activationEvents": [
+    "onCommand:localhostAtlas.showPorts",
+    "onStartupFinished"
+  ],
+  "categories": [
+    "Other",
+    "Debuggers"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "localhostAtlas.showPorts",
+        "title": "Localhost Atlas: Show Running Ports"
+      },
+      {
+        "command": "localhostAtlas.refresh",
+        "title": "Localhost Atlas: Refresh Port Count"
+      }
+    ],
+    "configuration": {
+      "properties": {
+        "localhostAtlas.command": {
+          "default": "atlas",
+          "description": "Path to the atlas executable (install with: pip install localhost-atlas).",
+          "type": "string"
+        }
+      },
+      "title": "Localhost Atlas"
+    }
+  },
+  "description": "See everything running on your localhost \u2014 ports, processes, Docker and Kubernetes port-forwards \u2014 without leaving VS Code.",
+  "displayName": "Localhost Atlas",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "keywords": [
+    "localhost",
+    "ports",
+    "docker",
+    "kubernetes",
+    "devops"
+  ],
+  "license": "MIT",
+  "main": "./extension.js",
+  "name": "localhost-atlas",
+  "publisher": "shiv-jani",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Jani-shiv/localhost-atlas"
+  },
+  "version": "0.4.1",
+  "icon": "icon.png"
+}
