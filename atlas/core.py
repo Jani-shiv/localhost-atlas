@@ -187,6 +187,19 @@ def discover() -> list[Service]:
     return [by_port[p] for p in sorted(by_port)]
 
 
+def sort_services(services: list[Service], by: str = "port") -> list[Service]:
+    """Sort ports ascending or known uptime/memory descending, unknown last."""
+    if by == "port":
+        return sorted(services, key=lambda s: s.port)
+    field = {"uptime": "uptime_seconds", "memory": "memory_mb"}[by]
+
+    def key(s: Service) -> tuple[bool, float, int]:
+        value = getattr(s, field)
+        return value is None, -(value if value is not None else 0), s.port
+
+    return sorted(services, key=key)
+
+
 # ------------------------------------------------------------------- config
 
 def config_path(env=None) -> Path:

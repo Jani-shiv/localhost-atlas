@@ -1,4 +1,4 @@
-"""CLI: atlas [--json] [--ssh host] | kill/restart | serve | watch |
+"""CLI: atlas [--json] [--ssh host] [--sort port|uptime|memory] | kill/restart | serve | watch |
 doctor | history | alert | export"""
 import argparse
 import json
@@ -11,7 +11,7 @@ import time
 
 from .core import (HIGH_MEMORY_MB, PROTECTED, diagnose, discover,
                    discover_all, process_cmdline, process_cwd, render_doctor,
-                   render_table)
+                   render_table, sort_services)
 from .insights import (desktop_notify, discover_ssh, export_report,
                        find_alerts, history_events, load_history,
                        record_snapshot, render_history)
@@ -290,6 +290,10 @@ def main(argv=None):
         prog="atlas", description="See everything running on your localhost.")
     parser.add_argument("--json", action="store_true",
                         help="output JSON instead of a table")
+    parser.add_argument("--sort", choices=("port", "uptime", "memory"),
+                        default="port",
+                        help="sort by port ascending (default), or uptime/memory "
+                             "descending with unknown values last")
     parser.add_argument("--ssh", metavar="USER@HOST",
                         help="map a remote host over SSH instead of "
                              "this machine (read-only)")
@@ -303,6 +307,7 @@ def main(argv=None):
     else:
         services = discover()
         _record(services)
+    services = sort_services(services, args.sort)
     if args.json:
         print(json.dumps([s.to_dict() for s in services], indent=2))
     else:
