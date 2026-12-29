@@ -12,6 +12,7 @@ import time
 from .core import (HIGH_MEMORY_MB, PROTECTED, diagnose, discover,
                    discover_all, process_cmdline, process_cwd, render_doctor,
                    render_table, sort_services)
+from .completions import SHELLS, completion_script
 from .insights import (desktop_notify, discover_ssh, export_report,
                        find_alerts, history_events, load_history,
                        record_snapshot, render_history)
@@ -279,6 +280,13 @@ def main(argv=None):
                             help="output file (default atlas-report.<fmt>)")
         args = parser.parse_args(argv[1:])
         return cmd_export(fmt=args.format, output=args.output)
+    if argv and argv[0] == "completions":
+        parser = argparse.ArgumentParser(prog="atlas completions")
+        parser.add_argument("shell", choices=SHELLS,
+                            help="shell to print a completion script for")
+        args = parser.parse_args(argv[1:])
+        print(completion_script(args.shell), end="")
+        return 0
     if argv and argv[0] == "serve":
         from .server import serve
         parser = argparse.ArgumentParser(prog="atlas serve")

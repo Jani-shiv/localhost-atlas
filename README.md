@@ -63,6 +63,7 @@ about cannot hide.
 | `atlas history [--json]` | What came and went: every normal `atlas` run records a snapshot (last 500, in `~/.local/share/localhost-atlas/history.json`, override with `ATLAS_HISTORY`, opt out with `ATLAS_NO_HISTORY=1`); history shows port start/stop events and an ASCII timeline |
 | `atlas alert [--interval 30] [--once]` | Watch for new listening ports and zombie (24h+) services — prints alerts and uses the desktop notifier when available. `--once` checks a single time and exits non-zero if anything alerts, for scripts and cron |
 | `atlas export [--format html\|json] [-o file]` | Standalone newspaper-style HTML report of the current map (inline CSS, no external assets) or a JSON file, ready to share |
+| `atlas completions bash\|zsh\|fish` | Print a shell completion script for subcommands and flags (see Install) |
 | `atlas --ssh user@host [--json]` | Map a remote machine over SSH instead of your own — read-only (`ss`/`netstat`/`lsof` plus Docker), nothing installed on the server |
 
 **Name your ports.** Drop a config file at
@@ -114,6 +115,17 @@ git clone https://github.com/Jani-shiv/localhost-atlas
 cd localhost-atlas
 pip install -e .
 atlas
+```
+
+Shell completions (bash, zsh, fish):
+
+```bash
+# bash
+atlas completions bash > ~/.local/share/bash-completion/completions/atlas
+# zsh (a directory on your $fpath)
+atlas completions zsh > ~/.zfunc/_atlas
+# fish
+atlas completions fish > ~/.config/fish/completions/atlas.fish
 ```
 
 Published on PyPI as [`localhost-atlas`](https://pypi.org/project/localhost-atlas/) — zero dependencies, Python 3.10+.
