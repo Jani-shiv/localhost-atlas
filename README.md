@@ -74,6 +74,29 @@ and your own names show up in the table, JSON and dashboard:
 { "ports": { "3000": "my frontend", "5432": "work database" } }
 ```
 
+**Watch it live.** Refresh the map every 5 seconds instead of the
+default 2 (`--interval` takes any positive number of seconds; Ctrl+C
+stops):
+
+```bash
+atlas watch --interval 5
+```
+
+```
+🗺️  Localhost Atlas — watching (refresh every 5s, Ctrl+C to stop)
+
+PORT   PROCESS    PID    PROJECT         UPTIME  MEM     LIKELY                    SOURCE
+-----  ---------  -----  --------------  ------  ------  ------------------------  ------
+3000   node       5678   shop-frontend   2h 14m  184 MB  web dev server            port
+5432   postgres   1234   -               3d 4h ⚠ 96 MB   postgres                  port
+
+2 service(s) listening on localhost.
+⚠ 1 running 24h+ — possible zombie(s), check before they surprise you.
+```
+
+The screen clears and redraws on each refresh, so a service that
+starts or stops shows up within one interval.
+
 **How it works:** Linux reads `ss`, macOS reads `lsof`, Windows reads
 `netstat` plus PowerShell CIM (`Win32_Process`) for process names,
 command lines, start times and memory; Docker containers are merged
