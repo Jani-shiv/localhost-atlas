@@ -174,9 +174,8 @@ def find_alerts(services: list[Service],
                 "new-port", svc.port, svc.process,
                 f"New listener: {label} on port {svc.port} "
                 f"(PID {svc.pid or '-'}, source {svc.source})."))
-        if svc.zombie_suspect or (svc.uptime_seconds is not None
-                                  and svc.uptime_seconds
-                                  >= ZOMBIE_UPTIME_SECONDS):
+        if not svc.keep and (svc.zombie_suspect or (svc.uptime_seconds is not None
+                                and svc.uptime_seconds >= ZOMBIE_UPTIME_SECONDS)):
             alerts.append(Alert(
                 "zombie", svc.port, svc.process,
                 f"Zombie suspect: {label} on port {svc.port} has been "
