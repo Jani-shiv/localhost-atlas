@@ -41,6 +41,7 @@ class Service:
     project: str = ""
     detail: str = ""
     custom_name: str = ""
+    keep: bool = False
 
     def to_dict(self):
         return asdict(self)
@@ -211,12 +212,19 @@ def config_path(env=None) -> Path:
     return Path.home() / ".config" / "localhost-atlas" / "config.json"
 
 
-def parse_config(data) -> dict[int, str]:
-    """Accept {"ports": {"3000": "name"}}, {"names": {...}} or {"3000": "name"}.
+@dataclass(frozen=True)
+class PortConfig:
+    name: str = ""
+    keep: bool = False
 
-    Anything malformed is skipped, never raised.
+
+def parse_config(data) -> dict[int, str | PortConfig]:
+    """Accept port names as strings or objects with name and/or keep.
+
+    The "ports", "names" and flat formats are all supported. Malformed
+    entries are skipped and only the JSON boolean true enables keep.
     """
-    names: dict[int, str] = {}
+    names: dict[int, str | PortConfig] = {}
     if not isinstance(data, dict):
         return names
     mapping = data
@@ -229,13 +237,21 @@ def parse_config(data) -> dict[int, str]:
             port = int(raw_port)
         except (TypeError, ValueError):
             continue
-        if 0 < port < 65536 and isinstance(raw_name, str) and raw_name.strip():
+        if not 0 < port < 65536:
+            continue
+        if isinstance(raw_name, str) and raw_name.strip():
             names[port] = raw_name.strip()
+        elif isinstance(raw_name, dict):
+            name = raw_name.get("name")
+            name = name.strip() if isinstance(name, str) else ""
+            keep = raw_name.get("keep") is True
+            if name or keep:
+                names[port] = PortConfig(name, keep)
     return names
 
 
-def load_config(path=None, env=None) -> dict[int, str]:
-    """Port -> custom name from the config file; {} if missing/invalid."""
+def load_config(path=None, env=None) -> dict[int, str | PortConfig]:
+    """Port -> name or settings from config; {} if missing/invalid."""
     try:
         text = Path(path or config_path(env)).expanduser().read_text()
         return parse_config(json.loads(text))
@@ -244,10 +260,16 @@ def load_config(path=None, env=None) -> dict[int, str]:
 
 
 def apply_config(services: list[Service],
-                 names: dict[int, str]) -> list[Service]:
+                 names: dict[int, str | PortConfig]) -> list[Service]:
     for svc in services:
-        if svc.port in names:
-            svc.custom_name = names[svc.port]
+        settings = names.get(svc.port)
+        if isinstance(settings, PortConfig):
+            svc.custom_name = settings.name
+            svc.keep = settings.keep
+            if svc.keep:
+                svc.zombie_suspect = False
+        elif isinstance(settings, str):
+            svc.custom_name = settings
     return services
 
 
@@ -646,7 +668,7 @@ def diagnose(services: list[Service],
     for svc in services:
         label = svc.custom_name or svc.process
         uptime = svc.uptime_seconds
-        if svc.source == "docker" and uptime is not None \
+        if not svc.keep and svc.source == "docker" and uptime is not None \
                 and uptime >= ZOMBIE_UPTIME_SECONDS:
             issues.append(Issue(
                 "forgotten-container", svc.port, svc.process,
@@ -654,8 +676,8 @@ def diagnose(services: list[Service],
                 f"been up {format_uptime(uptime)} — forgotten?",
                 f"`docker stop {svc.process}` if you no longer need it.",
                 pid=svc.pid))
-        elif svc.zombie_suspect or (uptime is not None
-                                    and uptime >= ZOMBIE_UPTIME_SECONDS):
+        elif not svc.keep and (svc.zombie_suspect or (uptime is not None
+                                and uptime >= ZOMBIE_UPTIME_SECONDS)):
             issues.append(Issue(
                 "zombie", svc.port, svc.process,
                 f"{label} on port {svc.port} has been running "
