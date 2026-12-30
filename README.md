@@ -96,6 +96,19 @@ PORT   PROCESS    PID    PROJECT         UPTIME  MEM     LIKELY                 
 
 The screen clears and redraws on each refresh, so a service that
 starts or stops shows up within one interval.
+**Keep intentional long-running services.** A port can also use an object
+instead of a name string:
+
+```json
+{ "ports": { "3000": "my frontend", "5432": { "name": "work database", "keep": true }, "6379": { "keep": true } } }
+```
+
+Only `"keep": true` (a JSON boolean) suppresses the 24h+ zombie or forgotten
+container warnings in `atlas doctor` and `atlas alert`. The service remains
+visible with its uptime, and port conflicts, high-memory findings and new
+listener alerts still work. The optional name and the original string
+format continue to work as before.
+
 
 **How it works:** Linux reads `ss`, macOS reads `lsof`, Windows reads
 `netstat` plus PowerShell CIM (`Win32_Process`) for process names,
