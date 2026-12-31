@@ -4,6 +4,31 @@ All notable changes to Localhost Atlas are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-31
+
+### Added
+- `atlas top [--interval N]` — live terminal map (curses): arrow keys
+  select a service, `k` kills it after a y/N confirm (protected
+  processes refused), `r` restarts it after a confirm, `q` quits.
+  Without an interactive terminal it prints the plain map instead.
+- `atlas who <port>` / `atlas free <port> [--json]` — port conflict
+  solver: names the owner (process, PID, project, uptime, memory) and
+  suggests the next free ports, each checked with a real bind so
+  suggestions do not collide with listeners Atlas cannot see.
+- `atlas env [path] [--json]` — scans `.env` / `.env.*` files
+  (examples and `node_modules` skipped) for `PORT`-like variables and
+  URL ports, and reports each as listening, mismatch (project up on a
+  different port, or the same port declared by several projects) or
+  not running. Values are never printed, only names and ports.
+  Exits non-zero when anything needs attention.
+- `atlas diff [--since yesterday|24h|3d|YYYY-MM-DD] [--json]` — new,
+  stopped and owner-changed services between the recorded snapshot in
+  effect at that point and the current map.
+- `atlas share [-o file] [--summary-only]` — one standalone
+  newspaper-style HTML report with a copy-ready plain-text summary
+  for chat and issues. Nothing is uploaded; the file is local and
+  sharing it (attachment, static host, gist) is your call.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

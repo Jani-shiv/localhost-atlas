@@ -1,4 +1,4 @@
-"""Localhost Atlas v0.4.0: history, alerts, export and SSH discovery.
+"""Localhost Atlas: history, alerts, export and SSH discovery.
 
 Standard library only, like the rest of the tool. Everything here is
 local: history stays on your disk, alerts print (and optionally use the
@@ -174,8 +174,9 @@ def find_alerts(services: list[Service],
                 "new-port", svc.port, svc.process,
                 f"New listener: {label} on port {svc.port} "
                 f"(PID {svc.pid or '-'}, source {svc.source})."))
-        if not svc.keep and (svc.zombie_suspect or (svc.uptime_seconds is not None
-                                and svc.uptime_seconds >= ZOMBIE_UPTIME_SECONDS)):
+        if svc.zombie_suspect or (svc.uptime_seconds is not None
+                                  and svc.uptime_seconds
+                                  >= ZOMBIE_UPTIME_SECONDS):
             alerts.append(Alert(
                 "zombie", svc.port, svc.process,
                 f"Zombie suspect: {label} on port {svc.port} has been "

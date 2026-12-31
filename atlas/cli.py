@@ -1,5 +1,5 @@
-"""CLI: atlas [--json] [--ssh host] [--sort port|uptime|memory] | kill/restart | serve | watch |
-doctor | history | alert | export"""
+"""CLI: atlas [--json] [--ssh host] | top | kill/restart | serve | watch |
+doctor | history | alert | export | who/free | env | diff | share"""
 import argparse
 import json
 import os
@@ -11,14 +11,18 @@ import time
 
 from .core import (HIGH_MEMORY_MB, PROTECTED, diagnose, discover,
                    discover_all, process_cmdline, process_cwd, render_doctor,
-                   render_table, sort_services)
-from .completions import SHELLS, completion_script
+                   render_table)
+from .features import (diff_since, render_diff, render_env_scan,
+                       render_solve, scan_env, share_summary, solve_port,
+                       valid_port, write_share)
 from .insights import (desktop_notify, discover_ssh, export_report,
                        find_alerts, history_events, load_history,
                        record_snapshot, render_history)
 
-__all__ = ["PROTECTED", "cmd_alert", "cmd_doctor", "cmd_export",
-           "cmd_history", "cmd_kill", "cmd_restart", "cmd_watch", "main"]
+__all__ = ["PROTECTED", "cmd_alert", "cmd_diff", "cmd_doctor", "cmd_env",
+           "cmd_export", "cmd_free", "cmd_history", "cmd_kill",
+           "cmd_restart", "cmd_share", "cmd_top", "cmd_watch", "cmd_who",
+           "main"]
 
 
 def _find(port):
@@ -220,6 +224,123 @@ def cmd_export(fmt="html", output=None, services=None, out=print):
     return 0
 
 
+def _kill_service(svc):
+    """SIGTERM an already-confirmed service; returns a status message."""
+    if svc.process.lower() in PROTECTED:
+        return (f"Refusing to touch protected process {svc.process} "
+                f"(PID {svc.pid}).")
+    try:
+        os.kill(svc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError) as exc:
+        return f"Could not kill PID {svc.pid}: {exc}"
+    return f"Sent SIGTERM to {svc.process} (PID {svc.pid})."
+
+
+def _restart_service(svc):
+    """Restart an already-confirmed service; returns a status message."""
+    if svc.process.lower() in PROTECTED:
+        return (f"Refusing to touch protected process {svc.process} "
+                f"(PID {svc.pid}).")
+    cmdline = process_cmdline(svc.pid)
+    if not cmdline:
+        return (f"Cannot restart {svc.process} (PID {svc.pid}): its "
+                "command line is not readable on this platform.")
+    cwd = process_cwd(svc.pid)
+    try:
+        os.kill(svc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError) as exc:
+        return f"Could not stop PID {svc.pid}: {exc}"
+    if not _wait_exit(svc.pid):
+        return (f"PID {svc.pid} is still running after SIGTERM; "
+                "not respawning a second copy.")
+    try:
+        new_pid = _spawn(cmdline, cwd)
+    except OSError as exc:
+        return (f"Stopped the old process but could not respawn it: "
+                f"{exc}. Start it manually: {shlex.join(cmdline)}")
+    return (f"Restarted {svc.process}: PID {svc.pid} → {new_pid} "
+            f"(port {svc.port}).")
+
+
+def cmd_top(interval=2.0, discover_fn=discover, out=print, is_tty=None):
+    """Live terminal map: arrows select, k kill, r restart, q quit."""
+    from .tui import run_top
+    return run_top(discover_fn, _kill_service, _restart_service,
+                   interval=interval, out=out, is_tty=is_tty)
+
+
+def cmd_who(port, json_output=False, services=None, out=print,
+            is_free_fn=None):
+    """Who is on this port? Exit 0 when taken, 1 when free."""
+    services = discover() if services is None else services
+    kwargs = {} if is_free_fn is None else {"is_free_fn": is_free_fn}
+    result = solve_port(services, port, **kwargs)
+    out(json.dumps(result, indent=2) if json_output
+        else render_solve(result))
+    return 1 if result["free"] else 0
+
+
+def cmd_free(port, json_output=False, services=None, out=print,
+             is_free_fn=None):
+    """Is this port free — and if not, which nearby ports are?"""
+    services = discover() if services is None else services
+    kwargs = {} if is_free_fn is None else {"is_free_fn": is_free_fn}
+    result = solve_port(services, port, **kwargs)
+    out(json.dumps(result, indent=2) if json_output
+        else render_solve(result))
+    return 0
+
+
+def cmd_env(path=".", json_output=False, services=None, out=print):
+    """.env declared ports vs reality. Exit 1 if any need attention."""
+    services = discover() if services is None else services
+    entries = scan_env(path, services)
+    if json_output:
+        out(json.dumps([e.to_dict() for e in entries], indent=2))
+    else:
+        out(render_env_scan(entries, path))
+    return 1 if any(e.status != "listening" for e in entries) else 0
+
+
+def cmd_diff(since="yesterday", json_output=False, snapshots=None,
+             services=None, out=print, now=None):
+    """What started/stopped since a point in recorded history."""
+    snapshots = load_history() if snapshots is None else snapshots
+    services = discover() if services is None else services
+    try:
+        result = diff_since(snapshots, services, spec=since, now=now)
+    except ValueError as exc:
+        print(str(exc))
+        return 2
+    out(json.dumps(result, indent=2) if json_output
+        else render_diff(result))
+    return 0
+
+
+def cmd_share(output=None, services=None, out=print, summary_only=False):
+    """Write one shareable HTML file + copy-ready summary.
+
+    Nothing is uploaded: the file is local, sharing it (chat attachment,
+    issue, any static host or gist you choose) is up to you.
+    """
+    services = discover() if services is None else services
+    summary = share_summary(services)
+    if summary_only:
+        out(summary)
+        return 0
+    try:
+        target = write_share(services, output=output)
+    except OSError as exc:
+        print(f"Share failed: {exc}")
+        return 1
+    out(summary)
+    out("")
+    out(f"Wrote {target} — one standalone file, nothing uploaded. "
+        "Attach it in chat/an issue, or put it on any static host "
+        "or gist yourself to share a link.")
+    return 0
+
+
 def _record(services):
     """Best-effort history snapshot; never breaks the map."""
     if os.environ.get("ATLAS_NO_HISTORY"):
@@ -280,13 +401,61 @@ def main(argv=None):
                             help="output file (default atlas-report.<fmt>)")
         args = parser.parse_args(argv[1:])
         return cmd_export(fmt=args.format, output=args.output)
-    if argv and argv[0] == "completions":
-        parser = argparse.ArgumentParser(prog="atlas completions")
-        parser.add_argument("shell", choices=SHELLS,
-                            help="shell to print a completion script for")
+    if argv and argv[0] == "top":
+        parser = argparse.ArgumentParser(prog="atlas top")
+        parser.add_argument("--interval", type=float, default=2.0,
+                            help="seconds between refreshes (default 2)")
         args = parser.parse_args(argv[1:])
-        print(completion_script(args.shell), end="")
-        return 0
+        return cmd_top(interval=args.interval)
+    if argv and argv[0] in ("who", "free"):
+        action = argv[0]
+        parser = argparse.ArgumentParser(
+            prog=f"atlas {action}",
+            description="Who is on a port, and which nearby ports "
+                        "are free?" if action == "who" else
+            "Is a port free — and if not, which nearby ports are?")
+        parser.add_argument("port", type=valid_port)
+        parser.add_argument("--json", action="store_true",
+                            help="output JSON instead of a report")
+        args = parser.parse_args(argv[1:])
+        handler = cmd_who if action == "who" else cmd_free
+        return handler(args.port, json_output=args.json)
+    if argv and argv[0] == "env":
+        parser = argparse.ArgumentParser(
+            prog="atlas env",
+            description="Compare PORT variables in .env files with "
+                        "what is actually listening. Values are never "
+                        "printed, only names and ports.")
+        parser.add_argument("path", nargs="?", default=".",
+                            help="file or directory to scan (default .)")
+        parser.add_argument("--json", action="store_true",
+                            help="output JSON instead of a report")
+        args = parser.parse_args(argv[1:])
+        return cmd_env(path=args.path, json_output=args.json)
+    if argv and argv[0] == "diff":
+        parser = argparse.ArgumentParser(
+            prog="atlas diff",
+            description="What started or stopped since a point in "
+                        "recorded history.")
+        parser.add_argument("--since", default="yesterday",
+                            help="yesterday, 24h, 3d, or a date like "
+                                 "2026-12-30 (default yesterday)")
+        parser.add_argument("--json", action="store_true",
+                            help="output JSON instead of a report")
+        args = parser.parse_args(argv[1:])
+        return cmd_diff(since=args.since, json_output=args.json)
+    if argv and argv[0] == "share":
+        parser = argparse.ArgumentParser(
+            prog="atlas share",
+            description="Write one standalone HTML report plus a "
+                        "copy-ready summary. Nothing is uploaded.")
+        parser.add_argument("-o", "--output",
+                            help="output file (default atlas-share.html)")
+        parser.add_argument("--summary-only", action="store_true",
+                            help="print only the copy-ready summary")
+        args = parser.parse_args(argv[1:])
+        return cmd_share(output=args.output,
+                         summary_only=args.summary_only)
     if argv and argv[0] == "serve":
         from .server import serve
         parser = argparse.ArgumentParser(prog="atlas serve")
@@ -298,10 +467,6 @@ def main(argv=None):
         prog="atlas", description="See everything running on your localhost.")
     parser.add_argument("--json", action="store_true",
                         help="output JSON instead of a table")
-    parser.add_argument("--sort", choices=("port", "uptime", "memory"),
-                        default="port",
-                        help="sort by port ascending (default), or uptime/memory "
-                             "descending with unknown values last")
     parser.add_argument("--ssh", metavar="USER@HOST",
                         help="map a remote host over SSH instead of "
                              "this machine (read-only)")
@@ -315,7 +480,6 @@ def main(argv=None):
     else:
         services = discover()
         _record(services)
-    services = sort_services(services, args.sort)
     if args.json:
         print(json.dumps([s.to_dict() for s in services], indent=2))
     else:
@@ -323,10 +487,12 @@ def main(argv=None):
         print(f"🗺️  Localhost Atlas{where}\n")
         print(render_table(services))
         if not args.ssh:
-            print("\nTip: `atlas kill <port>` stops a service, "
-                  "`atlas restart <port>` restarts it, "
-                  "`atlas watch` refreshes live, `atlas doctor` checks "
-                  "health, `atlas history` shows what came and went, "
+            print("\nTip: `atlas top` is the live map (arrows + k/r/q), "
+                  "`atlas kill <port>` stops a service, "
+                  "`atlas who <port>` names a port's owner and free "
+                  "alternatives, `atlas env` checks .env ports against "
+                  "reality, `atlas diff` shows what changed since "
+                  "yesterday, `atlas doctor` checks health, "
                   "`atlas serve` opens the dashboard.")
     return 0
 
