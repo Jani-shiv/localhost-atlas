@@ -34,3 +34,6 @@ atlas = "atlas.cli:main"
 
 [tool.setuptools]
 packages = ["atlas"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

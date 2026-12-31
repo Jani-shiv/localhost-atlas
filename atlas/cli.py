@@ -1,4 +1,5 @@
-"""CLI: atlas [--json] [--ssh host] | top | kill/restart | serve | watch |
+"""CLI: atlas [--json] [--ssh host] [--sort port|uptime|memory] | top |
+kill/restart | serve | watch | completions |
 doctor | history | alert | export | who/free | env | diff | share"""
 import argparse
 import json
@@ -11,7 +12,8 @@ import time
 
 from .core import (HIGH_MEMORY_MB, PROTECTED, diagnose, discover,
                    discover_all, process_cmdline, process_cwd, render_doctor,
-                   render_table)
+                   render_table, sort_services)
+from .completions import SHELLS, completion_script
 from .features import (diff_since, render_diff, render_env_scan,
                        render_solve, scan_env, share_summary, solve_port,
                        valid_port, write_share)
@@ -456,6 +458,13 @@ def main(argv=None):
         args = parser.parse_args(argv[1:])
         return cmd_share(output=args.output,
                          summary_only=args.summary_only)
+    if argv and argv[0] == "completions":
+        parser = argparse.ArgumentParser(prog="atlas completions")
+        parser.add_argument("shell", choices=SHELLS,
+                            help="shell to print a completion script for")
+        args = parser.parse_args(argv[1:])
+        print(completion_script(args.shell), end="")
+        return 0
     if argv and argv[0] == "serve":
         from .server import serve
         parser = argparse.ArgumentParser(prog="atlas serve")
@@ -467,6 +476,10 @@ def main(argv=None):
         prog="atlas", description="See everything running on your localhost.")
     parser.add_argument("--json", action="store_true",
                         help="output JSON instead of a table")
+    parser.add_argument("--sort", choices=("port", "uptime", "memory"),
+                        default="port",
+                        help="sort by port ascending (default), or uptime/memory "
+                             "descending with unknown values last")
     parser.add_argument("--ssh", metavar="USER@HOST",
                         help="map a remote host over SSH instead of "
                              "this machine (read-only)")
@@ -480,6 +493,7 @@ def main(argv=None):
     else:
         services = discover()
         _record(services)
+    services = sort_services(services, args.sort)
     if args.json:
         print(json.dumps([s.to_dict() for s in services], indent=2))
     else:

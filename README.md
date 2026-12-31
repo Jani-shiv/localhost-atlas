@@ -54,6 +54,7 @@ about cannot hide.
 |---|---|
 | `atlas` | Map of every listening port, process and Docker container — with uptime, memory and project per service |
 | `atlas --json` | Machine-readable output for scripts (raw uptime/memory values included) |
+| `atlas --sort port\|uptime\|memory` | Sort the map by port ascending (default), or uptime/memory descending with unknown values last and ties broken by port |
 | `atlas kill <port>` | Stop a service safely — shows what it is, asks first, refuses protected processes |
 | `atlas restart <port>` | Restart a service in place — captures its command + working directory, stops it, respawns it detached |
 | `atlas serve [--port 8765]` | Newspaper-style web dashboard on `127.0.0.1` — live table, auto-refresh, kill buttons with confirmation |
@@ -62,12 +63,13 @@ about cannot hide.
 | `atlas history [--json]` | What came and went: every normal `atlas` run records a snapshot (last 500, in `~/.local/share/localhost-atlas/history.json`, override with `ATLAS_HISTORY`, opt out with `ATLAS_NO_HISTORY=1`); history shows port start/stop events and an ASCII timeline |
 | `atlas alert [--interval 30] [--once]` | Watch for new listening ports and zombie (24h+) services — prints alerts and uses the desktop notifier when available. `--once` checks a single time and exits non-zero if anything alerts, for scripts and cron |
 | `atlas export [--format html\|json] [-o file]` | Standalone newspaper-style HTML report of the current map (inline CSS, no external assets) or a JSON file, ready to share |
-| `atlas --ssh user@host [--json]` | Map a remote machine over SSH instead of your own — read-only (`ss`/`netstat`/`lsof` plus Docker), nothing installed on the server |
+| `atlas completions bash\|zsh\|fish` | Print a shell completion script for subcommands and flags (see Install) |
 | `atlas top [--interval 2]` | Live terminal map — arrow keys select a service, `k` kills it (asks first, refuses protected processes), `r` restarts it, `q` quits. No terminal? It prints the plain map instead of crashing |
 | `atlas who <port>` / `atlas free <port>` | Port conflict solver — who owns the port (process, PID, project, uptime), plus the next free ports you could move to, each verified with a real bind |
 | `atlas env [path]` | Scan `.env` files for `PORT`-like variables and URL ports (`DATABASE_URL=...:5432/...`) and compare with reality: ✅ listening, ⚠️ mismatch (project up on a different port, or two projects declaring the same one), 💤 not running. Values are never printed — only names and ports |
 | `atlas diff [--since yesterday\|24h\|3d\|2026-12-30]` | What started, stopped or changed owner since then, from recorded history vs the current map |
 | `atlas share [-o file] [--summary-only]` | One standalone HTML report with a copy-ready summary for chat/issues. Nothing is uploaded — attach the file, or put it on any static host or gist yourself |
+| `atlas --ssh user@host [--json]` | Map a remote machine over SSH instead of your own — read-only (`ss`/`netstat`/`lsof` plus Docker), nothing installed on the server |
 
 **Name your ports.** Drop a config file at
 `~/.config/localhost-atlas/config.json` (or point `ATLAS_CONFIG` at one)
@@ -76,6 +78,42 @@ and your own names show up in the table, JSON and dashboard:
 ```json
 { "ports": { "3000": "my frontend", "5432": "work database" } }
 ```
+
+**Watch it live.** Refresh the map every 5 seconds instead of the
+default 2 (`--interval` takes any positive number of seconds; Ctrl+C
+stops):
+
+```bash
+atlas watch --interval 5
+```
+
+```
+🗺️  Localhost Atlas — watching (refresh every 5s, Ctrl+C to stop)
+
+PORT   PROCESS    PID    PROJECT         UPTIME  MEM     LIKELY                    SOURCE
+-----  ---------  -----  --------------  ------  ------  ------------------------  ------
+3000   node       5678   shop-frontend   2h 14m  184 MB  web dev server            port
+5432   postgres   1234   -               3d 4h ⚠ 96 MB   postgres                  port
+
+2 service(s) listening on localhost.
+⚠ 1 running 24h+ — possible zombie(s), check before they surprise you.
+```
+
+The screen clears and redraws on each refresh, so a service that
+starts or stops shows up within one interval.
+**Keep intentional long-running services.** A port can also use an object
+instead of a name string:
+
+```json
+{ "ports": { "3000": "my frontend", "5432": { "name": "work database", "keep": true }, "6379": { "keep": true } } }
+```
+
+Only `"keep": true` (a JSON boolean) suppresses the 24h+ zombie or forgotten
+container warnings in `atlas doctor` and `atlas alert`. The service remains
+visible with its uptime, and port conflicts, high-memory findings and new
+listener alerts still work. The optional name and the original string
+format continue to work as before.
+
 
 **How it works:** Linux reads `ss`, macOS reads `lsof`, Windows reads
 `netstat` plus PowerShell CIM (`Win32_Process`) for process names,
@@ -118,6 +156,17 @@ git clone https://github.com/Jani-shiv/localhost-atlas
 cd localhost-atlas
 pip install -e .
 atlas
+```
+
+Shell completions (bash, zsh, fish):
+
+```bash
+# bash
+atlas completions bash > ~/.local/share/bash-completion/completions/atlas
+# zsh (a directory on your $fpath)
+atlas completions zsh > ~/.zfunc/_atlas
+# fish
+atlas completions fish > ~/.config/fish/completions/atlas.fish
 ```
 
 Published on PyPI as [`localhost-atlas`](https://pypi.org/project/localhost-atlas/) — zero dependencies, Python 3.10+.

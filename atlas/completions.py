@@ -15,6 +15,12 @@ COMMANDS = {
     "history": ("--json", "--help"),
     "alert": ("--interval", "--once", "--help"),
     "export": ("--format", "--output", "--help"),
+    "top": ("--interval", "--help"),
+    "who": ("--json", "--help"),
+    "free": ("--json", "--help"),
+    "env": ("--json", "--help"),
+    "diff": ("--since", "--json", "--help"),
+    "share": ("--output", "--summary-only", "--help"),
     "completions": ("--help",),
 }
 SHELLS = ("bash", "zsh", "fish")
