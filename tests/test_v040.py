@@ -177,10 +177,10 @@ def test_render_html_report_standalone_and_escaped():
 def test_export_report_files(tmp_path):
     html_file = export_report([svc(3000)], "html",
                               str(tmp_path / "r.html"))
-    assert "3000" in html_file.read_text()
+    assert "3000" in html_file.read_text(encoding="utf-8")
     json_file = export_report([svc(3000)], "json",
                               str(tmp_path / "r.json"))
-    data = json.loads(json_file.read_text())
+    data = json.loads(json_file.read_text(encoding="utf-8"))
     assert data["services"][0]["port"] == 3000
     with pytest.raises(ValueError):
         export_report([], "pdf", str(tmp_path / "r.pdf"))

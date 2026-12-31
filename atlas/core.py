@@ -253,7 +253,7 @@ def parse_config(data) -> dict[int, str | PortConfig]:
 def load_config(path=None, env=None) -> dict[int, str | PortConfig]:
     """Port -> name or settings from config; {} if missing/invalid."""
     try:
-        text = Path(path or config_path(env)).expanduser().read_text()
+        text = Path(path or config_path(env)).expanduser().read_text(encoding="utf-8")
         return parse_config(json.loads(text))
     except Exception:
         return {}
@@ -324,17 +324,17 @@ def _linux_stats(pid: int, proc_root: str = "/proc"):
     """(uptime_seconds, memory_mb) from /proc, or (None, None)."""
     uptime = memory_mb = None
     try:
-        stat = Path(proc_root, str(pid), "stat").read_text()
+        stat = Path(proc_root, str(pid), "stat").read_text(encoding="utf-8")
         # comm may contain spaces/parens; fields after the last ')' start at field 3
         fields = stat[stat.rindex(")") + 2:].split()
         start_ticks = int(fields[19])  # field 22 overall
-        boot_uptime = float(Path(proc_root, "uptime").read_text().split()[0])
+        boot_uptime = float(Path(proc_root, "uptime").read_text(encoding="utf-8").split()[0])
         clk_tck = os.sysconf("SC_CLK_TCK")
         uptime = max(0.0, boot_uptime - start_ticks / clk_tck)
     except Exception:
         pass
     try:
-        for line in Path(proc_root, str(pid), "status").read_text().splitlines():
+        for line in Path(proc_root, str(pid), "status").read_text(encoding="utf-8").splitlines():
             if line.startswith("VmRSS:"):
                 memory_mb = int(line.split()[1]) / 1024
                 break

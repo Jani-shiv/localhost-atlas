@@ -56,7 +56,7 @@ def load_history(path=None, env=None) -> list[dict]:
     """Stored snapshots, oldest first; [] if missing or unreadable."""
     try:
         data = json.loads(Path(path or history_path(env))
-                          .expanduser().read_text())
+                          .expanduser().read_text(encoding="utf-8"))
     except Exception:
         return []
     if not isinstance(data, list):

@@ -334,7 +334,7 @@ def test_cmd_share_writes_file_and_summary_only(tmp_path):
                          out=lines.append) == 0
     assert target.exists()
     assert "nothing uploaded" in "\n".join(lines)
-    assert "Copy-ready summary" in target.read_text()
+    assert "Copy-ready summary" in target.read_text(encoding="utf-8")
 
     lines.clear()
     assert cli.cmd_share(services=[svc(3000)], out=lines.append,
