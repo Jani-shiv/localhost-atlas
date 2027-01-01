@@ -151,7 +151,15 @@ def parse_env_text(text: str) -> list[tuple[str, str]]:
             continue
         name, _, value = line.partition("=")
         name = name.strip()
-        value = value.strip().strip('"').strip("'")
+        value = value.strip()
+        if len(value) >= 2 and value[0] in "\"'" and value[0] in value[1:]:
+            # Quoted value: keep everything inside the quotes, so a
+            # '#' there is data, not a comment.
+            value = value[1:value.index(value[0], 1)]
+        else:
+            # Unquoted: an inline comment starts at whitespace + '#'
+            # (PORT=3000 # dev). A '#' glued to the value stays.
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
         if name:
             pairs.append((name, value))
     return pairs
