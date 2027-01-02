@@ -182,6 +182,13 @@ def test_parse_env_text_inline_comments():
     assert extract_env_port("REDIS_URL", pairs["REDIS_URL"]) == 6379
 
 
+def test_parse_env_text_bom_and_export_tab():
+    pairs = dict(parse_env_text("\ufeffPORT=3000\nexport\tAPP_PORT=4000\n"))
+    assert pairs["PORT"] == "3000"
+    assert pairs["APP_PORT"] == "4000"
+    assert extract_env_port("PORT", pairs["PORT"]) == 3000
+
+
 def test_extract_env_port():
     assert extract_env_port("PORT", "3000") == 3000
     assert extract_env_port("APP_PORT", "8080") == 8080

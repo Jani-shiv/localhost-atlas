@@ -141,12 +141,14 @@ class EnvPort:
 def parse_env_text(text: str) -> list[tuple[str, str]]:
     """(name, value) pairs from .env content; comments/blank lines skipped."""
     pairs = []
-    for line in text.splitlines():
+    # utf-8-sig BOM (Windows editors) would otherwise glue itself to
+    # the first variable name and hide that port.
+    for line in text.lstrip("\ufeff").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        if line.startswith("export "):
-            line = line[len("export "):].lstrip()
+        if line.startswith(("export ", "export\t")):
+            line = line[len("export"):].lstrip()
         if "=" not in line:
             continue
         name, _, value = line.partition("=")
