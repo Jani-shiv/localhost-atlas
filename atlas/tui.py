@@ -129,12 +129,17 @@ def render_top_lines(state: TopState, width: int = 100,
 
 
 def run_top(discover_fn, kill_fn, restart_fn, interval: float = 2.0,
-            out=print, is_tty=None) -> int:
+            out=print, is_tty=None, no_color=False) -> int:
     """Curses loop; plain-table fallback when there is no terminal.
 
     kill_fn/restart_fn take a Service and return a status message, so
     the CLI's guarded kill/restart logic is reused, not duplicated.
     """
+    if no_color:
+        from .core import render_table
+        out("ANSI output disabled; here is the plain map instead:")
+        out(render_table(discover_fn()))
+        return 0
     tty = (sys.stdout.isatty() and sys.stdin.isatty()) \
         if is_tty is None else is_tty
     try:

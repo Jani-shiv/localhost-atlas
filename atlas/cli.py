@@ -122,8 +122,13 @@ def cmd_restart(port, force=False, input_fn=input):
     return 0
 
 
+def _color_enabled(no_color=False):
+    """Honor NO_COLOR even when empty; never color redirected output."""
+    return not no_color and "NO_COLOR" not in os.environ and sys.stdout.isatty()
+
+
 def cmd_watch(interval=2.0, discover_fn=discover, sleep_fn=time.sleep,
-              out=None, max_frames=None):
+              out=None, max_frames=None, no_color=False):
     """Live-refreshing table until Ctrl+C (max_frames is for tests)."""
     if out is None:
         def out(*args, **kwargs):
@@ -134,10 +139,12 @@ def cmd_watch(interval=2.0, discover_fn=discover, sleep_fn=time.sleep,
     frames = 0
     try:
         while max_frames is None or frames < max_frames:
-            out("\033[2J\033[H", end="")
+            color = _color_enabled(no_color)
+            if color:
+                out("\033[2J\033[H", end="")
             out("🗺️  Localhost Atlas — watching "
                 f"(refresh every {interval:g}s, Ctrl+C to stop)\n")
-            out(render_table(discover_fn()))
+            out(render_table(discover_fn(), color=color))
             frames += 1
             if max_frames is None or frames < max_frames:
                 sleep_fn(interval)
@@ -264,11 +271,13 @@ def _restart_service(svc):
             f"(port {svc.port}).")
 
 
-def cmd_top(interval=2.0, discover_fn=discover, out=print, is_tty=None):
+def cmd_top(interval=2.0, discover_fn=discover, out=print, is_tty=None,
+            no_color=False):
     """Live terminal map: arrows select, k kill, r restart, q quit."""
     from .tui import run_top
     return run_top(discover_fn, _kill_service, _restart_service,
-                   interval=interval, out=out, is_tty=is_tty)
+                   interval=interval, out=out, is_tty=is_tty,
+                   no_color=no_color or "NO_COLOR" in os.environ)
 
 
 def cmd_who(port, json_output=False, services=None, out=print,
@@ -353,11 +362,21 @@ def _record(services):
         pass
 
 
+def _parser(*args, **kwargs):
+    parser = argparse.ArgumentParser(*args, **kwargs)
+    parser.add_argument("--no-color", action="store_true",
+                        help="disable ANSI output (also honors NO_COLOR)")
+    return parser
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    # Also allow the global switch before a subcommand.
+    if len(argv) > 1 and argv[0] == "--no-color" and not argv[1].startswith("-"):
+        argv = argv[1:] + ["--no-color"]
     if argv and argv[0] in ("kill", "restart"):
         action = argv[0]
-        parser = argparse.ArgumentParser(prog=f"atlas {action}")
+        parser = _parser(prog=f"atlas {action}")
         parser.add_argument("port", type=int)
         parser.add_argument("--force", action="store_true",
                             help="allow touching protected processes")
@@ -365,13 +384,13 @@ def main(argv=None):
         handler = cmd_kill if action == "kill" else cmd_restart
         return handler(args.port, force=args.force)
     if argv and argv[0] == "watch":
-        parser = argparse.ArgumentParser(prog="atlas watch")
+        parser = _parser(prog="atlas watch")
         parser.add_argument("--interval", type=float, default=2.0,
                             help="seconds between refreshes (default 2)")
         args = parser.parse_args(argv[1:])
-        return cmd_watch(interval=args.interval)
+        return cmd_watch(interval=args.interval, no_color=args.no_color)
     if argv and argv[0] == "doctor":
-        parser = argparse.ArgumentParser(prog="atlas doctor")
+        parser = _parser(prog="atlas doctor")
         parser.add_argument("--json", action="store_true",
                             help="output JSON instead of a report")
         parser.add_argument("--memory-mb", type=float,
@@ -382,13 +401,13 @@ def main(argv=None):
         return cmd_doctor(json_output=args.json,
                           memory_threshold_mb=args.memory_mb)
     if argv and argv[0] == "history":
-        parser = argparse.ArgumentParser(prog="atlas history")
+        parser = _parser(prog="atlas history")
         parser.add_argument("--json", action="store_true",
                             help="output snapshots and events as JSON")
         args = parser.parse_args(argv[1:])
         return cmd_history(json_output=args.json)
     if argv and argv[0] == "alert":
-        parser = argparse.ArgumentParser(prog="atlas alert")
+        parser = _parser(prog="atlas alert")
         parser.add_argument("--interval", type=float, default=30.0,
                             help="seconds between checks (default 30)")
         parser.add_argument("--once", action="store_true",
@@ -396,7 +415,7 @@ def main(argv=None):
         args = parser.parse_args(argv[1:])
         return cmd_alert(interval=args.interval, once=args.once)
     if argv and argv[0] == "export":
-        parser = argparse.ArgumentParser(prog="atlas export")
+        parser = _parser(prog="atlas export")
         parser.add_argument("--format", choices=("html", "json"),
                             default="html", help="report format")
         parser.add_argument("-o", "--output",
@@ -404,14 +423,14 @@ def main(argv=None):
         args = parser.parse_args(argv[1:])
         return cmd_export(fmt=args.format, output=args.output)
     if argv and argv[0] == "top":
-        parser = argparse.ArgumentParser(prog="atlas top")
+        parser = _parser(prog="atlas top")
         parser.add_argument("--interval", type=float, default=2.0,
                             help="seconds between refreshes (default 2)")
         args = parser.parse_args(argv[1:])
-        return cmd_top(interval=args.interval)
+        return cmd_top(interval=args.interval, no_color=args.no_color)
     if argv and argv[0] in ("who", "free"):
         action = argv[0]
-        parser = argparse.ArgumentParser(
+        parser = _parser(
             prog=f"atlas {action}",
             description="Who is on a port, and which nearby ports "
                         "are free?" if action == "who" else
@@ -423,7 +442,7 @@ def main(argv=None):
         handler = cmd_who if action == "who" else cmd_free
         return handler(args.port, json_output=args.json)
     if argv and argv[0] == "env":
-        parser = argparse.ArgumentParser(
+        parser = _parser(
             prog="atlas env",
             description="Compare PORT variables in .env files with "
                         "what is actually listening. Values are never "
@@ -435,7 +454,7 @@ def main(argv=None):
         args = parser.parse_args(argv[1:])
         return cmd_env(path=args.path, json_output=args.json)
     if argv and argv[0] == "diff":
-        parser = argparse.ArgumentParser(
+        parser = _parser(
             prog="atlas diff",
             description="What started or stopped since a point in "
                         "recorded history.")
@@ -447,7 +466,7 @@ def main(argv=None):
         args = parser.parse_args(argv[1:])
         return cmd_diff(since=args.since, json_output=args.json)
     if argv and argv[0] == "share":
-        parser = argparse.ArgumentParser(
+        parser = _parser(
             prog="atlas share",
             description="Write one standalone HTML report plus a "
                         "copy-ready summary. Nothing is uploaded.")
@@ -459,7 +478,7 @@ def main(argv=None):
         return cmd_share(output=args.output,
                          summary_only=args.summary_only)
     if argv and argv[0] == "completions":
-        parser = argparse.ArgumentParser(prog="atlas completions")
+        parser = _parser(prog="atlas completions")
         parser.add_argument("shell", choices=SHELLS,
                             help="shell to print a completion script for")
         args = parser.parse_args(argv[1:])
@@ -467,12 +486,12 @@ def main(argv=None):
         return 0
     if argv and argv[0] == "serve":
         from .server import serve
-        parser = argparse.ArgumentParser(prog="atlas serve")
+        parser = _parser(prog="atlas serve")
         parser.add_argument("--port", type=int, default=8765,
                             help="dashboard port (default 8765)")
         args = parser.parse_args(argv[1:])
         return serve(args.port)
-    parser = argparse.ArgumentParser(
+    parser = _parser(
         prog="atlas", description="See everything running on your localhost.")
     parser.add_argument("--json", action="store_true",
                         help="output JSON instead of a table")
@@ -499,7 +518,7 @@ def main(argv=None):
     else:
         where = f" on {args.ssh}" if args.ssh else ""
         print(f"🗺️  Localhost Atlas{where}\n")
-        print(render_table(services))
+        print(render_table(services, color=_color_enabled(args.no_color)))
         if not args.ssh:
             print("\nTip: `atlas top` is the live map (arrows + k/r/q), "
                   "`atlas kill <port>` stops a service, "

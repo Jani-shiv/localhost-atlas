@@ -23,6 +23,7 @@ COMMANDS = {
     "share": ("--output", "--summary-only", "--help"),
     "completions": ("--help",),
 }
+COMMANDS = {name: flags + ("--no-color",) for name, flags in COMMANDS.items()}
 SHELLS = ("bash", "zsh", "fish")
 
 

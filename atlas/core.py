@@ -593,7 +593,7 @@ def _truncate(text: str, width: int) -> str:
     return text if len(text) <= width else text[:width - 1] + "…"
 
 
-def render_table(services: list[Service]) -> str:
+def render_table(services: list[Service], *, color: bool = False) -> str:
     if not services:
         return "Nothing listening. Your localhost is quiet. 🌙"
     rows = [("PORT", "PROCESS", "PID", "PROJECT", "UPTIME", "MEM",
@@ -610,7 +610,10 @@ def render_table(services: list[Service]) -> str:
     widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
     lines = []
     for i, row in enumerate(rows):
-        lines.append("  ".join(c.ljust(widths[j]) for j, c in enumerate(row)))
+        line = "  ".join(c.ljust(widths[j]) for j, c in enumerate(row))
+        if color and i == 0:
+            line = f"\033[1;36m{line}\033[0m"
+        lines.append(line)
         if i == 0:
             lines.append("  ".join("-" * w for w in widths))
     zombies = sum(1 for s in services if s.zombie_suspect)

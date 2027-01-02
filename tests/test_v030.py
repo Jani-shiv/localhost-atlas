@@ -145,7 +145,9 @@ def test_cmd_doctor_json_shape():
 
 # --- watch -------------------------------------------------------------------
 
-def test_cmd_watch_frames_and_clear():
+def test_cmd_watch_frames_and_clear(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
     printed, slept = [], []
     rc = cli.cmd_watch(interval=0.5,
                        discover_fn=lambda: [Service(3000, "node", 42)],
