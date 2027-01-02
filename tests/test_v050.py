@@ -169,6 +169,19 @@ def test_parse_env_text():
     assert all(name != "NO_EQUALS" for name, _ in pairs)
 
 
+def test_parse_env_text_inline_comments():
+    pairs = dict(parse_env_text(
+        "PORT=3000 # dev server\n"
+        "APP_PORT=4000#not-a-comment\n"
+        'NAME="a # b" # trailing\n'
+        "REDIS_URL=redis://localhost:6379/0 # cache\n"))
+    assert pairs["PORT"] == "3000"
+    assert pairs["APP_PORT"] == "4000#not-a-comment"
+    assert pairs["NAME"] == "a # b"
+    assert extract_env_port("PORT", pairs["PORT"]) == 3000
+    assert extract_env_port("REDIS_URL", pairs["REDIS_URL"]) == 6379
+
+
 def test_extract_env_port():
     assert extract_env_port("PORT", "3000") == 3000
     assert extract_env_port("APP_PORT", "8080") == 8080
