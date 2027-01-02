@@ -124,6 +124,10 @@ _ENV_SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__",
 _ENV_SKIP_SUFFIXES = (".example", ".sample", ".template", ".dist")
 _PORT_VAR = re.compile(r"(^|_)PORT($|_)|^PORT$")
 _URL_PORT = re.compile(r"://[^/@\s]+@?[^/:\s]*:(\d{1,5})(?:[/?#\s]|$)")
+_ENV_VAR_REF = re.compile(
+    r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?-([^}]*))?\}|"
+    r"([A-Za-z_][A-Za-z0-9_]*))")
+_MAX_ENV_VALUE_LEN = 4096
 
 
 @dataclass
@@ -165,6 +169,37 @@ def parse_env_text(text: str) -> list[tuple[str, str]]:
     return pairs
 
 
+def _interpolate_env_pairs(
+    pairs: list[tuple[str, str]],
+) -> list[tuple[str, str]]:
+    """Expand $VAR/${VAR}/${VAR:-default}/${VAR-default} from earlier pairs."""
+    env: dict[str, str] = {}
+    expanded: list[tuple[str, str]] = []
+    for name, value in pairs:
+        if "$" in value:
+            parts: list[str] = []
+            pos = total = 0
+            for m in _ENV_VAR_REF.finditer(value):
+                var, default = m.group(1) or m.group(3), m.group(2)
+                if default is not None:
+                    piece = env.get(var) or default
+                else:
+                    piece = env[var] if var in env else m.group(0)
+                chunk = value[pos:m.start()]
+                total += len(chunk) + len(piece)
+                if total > _MAX_ENV_VALUE_LEN:
+                    break
+                parts.extend((chunk, piece))
+                pos = m.end()
+            else:
+                tail = value[pos:]
+                if total + len(tail) <= _MAX_ENV_VALUE_LEN:
+                    value = "".join(parts) + tail
+        env[name] = value
+        expanded.append((name, value))
+    return expanded
+
+
 def extract_env_port(name: str, value: str) -> int | None:
     """Port declared by a variable, or None.
 
@@ -175,8 +210,13 @@ def extract_env_port(name: str, value: str) -> int | None:
     """
     if _PORT_VAR.search(name.upper()):
         digits = value.strip()
-        if digits.isdigit() and 1 <= int(digits) <= 65535:
-            return int(digits)
+        if digits.isdecimal():
+            try:
+                port = int(digits)
+            except ValueError:
+                return None
+            if 1 <= port <= 65535:
+                return port
         return None
     if "://" in value:
         try:
@@ -222,7 +262,9 @@ def scan_env(path, services: list[Service]) -> list[EnvPort]:
             text = env_file.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        for name, value in parse_env_text(text):
+        for name, value in _interpolate_env_pairs(parse_env_text(text)):
+            if _ENV_VAR_REF.search(value):
+                continue
             port = extract_env_port(name, value)
             if port is None:
                 continue

@@ -184,9 +184,11 @@ def test_parse_env_text_inline_comments():
 
 def test_extract_env_port():
     assert extract_env_port("PORT", "3000") == 3000
+    assert extract_env_port("PORT", "003000") == 3000
     assert extract_env_port("APP_PORT", "8080") == 8080
     assert extract_env_port("PORT", "not-a-number") is None
     assert extract_env_port("PORT", "99999") is None
+    assert extract_env_port("PORT", "9" * 5000) is None
     assert extract_env_port("DATABASE_URL",
                             "postgres://u:secret@localhost:5432/db") == 5432
     assert extract_env_port("REDIS_URL", "redis://localhost:6379/0") == 6379
@@ -227,6 +229,49 @@ def test_scan_env_not_running_and_duplicate_declaration(tmp_path):
     assert len(entries) == 2               # .env.example skipped
     assert all(e.status == "mismatch" for e in entries)
     assert "fight over it" in entries[0].detail
+
+
+def test_scan_env_interpolation_and_defaults(tmp_path):
+    _write_env(tmp_path, ".env",
+               "BASE=3000 # c\nEMPTY=\nFIRST_PORT=$BASE\nBASE=3001\n"
+               'SECOND_PORT="${BASE}"\nSET_C_PORT=${BASE:-9001}\n'
+               "SET_D_PORT=${BASE-9002}\nUNSET_C_PORT=${MISS:-3002}\n"
+               "UNSET_D_PORT=${MISS-3003}\nEMPTY_C_PORT=${EMPTY:-3004}\n"
+               "EMPTY_D_PORT=${EMPTY-3005}\nEMPTY_PORT=$EMPTY\n")
+    assert {e.var: e.port for e in scan_env(tmp_path, [])} == {
+        "FIRST_PORT": 3000, "SECOND_PORT": 3001, "SET_C_PORT": 3001,
+        "SET_D_PORT": 3001, "UNSET_C_PORT": 3002, "UNSET_D_PORT": 3003,
+        "EMPTY_C_PORT": 3004, "EMPTY_D_PORT": 3005}
+
+
+def test_scan_env_unknown_forward_and_cyclic(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXT_VAL", "4501")
+    _write_env(tmp_path, ".env",
+               "FWD_PORT=$LATER\nLATER=3200\nOK_PORT=$LATER\n"
+               "UNK_PORT=$NO_SUCH\nGUESS_PORT=30${NO_SUCH}\n"
+               "UNK_URL=redis://${NO_SUCH}:6379/0\n"
+               "SELF=$SELF\nSELF_PORT=$SELF\nA=$B\nB=$A\nCYCLE_PORT=$B\n"
+               "HOST_PORT=$EXT_VAL\nHOST_DEF_PORT=${EXT_VAL:-4502}\n"
+               "CMD_PORT=$(echo 4601)\n")
+    got = {e.var: e.port for e in scan_env(tmp_path, [])}
+    assert got == {"OK_PORT": 3200, "HOST_DEF_PORT": 4502}
+
+
+def test_scan_env_file_scope_and_url_redaction(tmp_path):
+    _write_env(tmp_path, ".env",
+               "SHARED=5100\nDB_NUM=5432\nDB_PASS=synth_secret_x\n"
+               "APP_PORT=$SHARED\nREV_PORT=$LOCAL_ONLY\n"
+               "DATABASE_URL=postgres://u:${DB_PASS}@localhost:${DB_NUM}/db\n")
+    _write_env(tmp_path, ".env.local",
+               "LOCAL_ONLY=5102\nTOK=synth_tok_y\nLEAK_PORT=$SHARED\n"
+               "REDIS_URL=redis://u:${TOK}@localhost:${SHARED:-6379}/0\n")
+    entries = scan_env(tmp_path, [svc(5100, project="app")])
+    assert {e.var: e.port for e in entries} == {
+        "APP_PORT": 5100, "DATABASE_URL": 5432, "REDIS_URL": 6379}
+    out = (render_env_scan(entries, tmp_path)
+           + json.dumps([e.to_dict() for e in entries]))
+    assert all(s not in out for s in (
+        "synth_secret_x", "synth_tok_y", "postgres://", "redis://"))
 
 
 def test_find_env_files_skips_node_modules(tmp_path):
