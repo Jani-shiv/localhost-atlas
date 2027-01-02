@@ -53,6 +53,7 @@ about cannot hide.
 | Command | What it does |
 |---|---|
 | `atlas` | Map of every listening port, process and Docker container — with uptime, memory and project per service |
+| `atlas --no-color` | Disable ANSI output (also set the `NO_COLOR` environment variable); watch prints plain frames and top falls back to a plain map |
 | `atlas --json` | Machine-readable output for scripts (raw uptime/memory values included) |
 | `atlas --sort port\|uptime\|memory` | Sort the map by port ascending (default), or uptime/memory descending with unknown values last and ties broken by port |
 | `atlas kill <port>` | Stop a service safely — shows what it is, asks first, refuses protected processes |
